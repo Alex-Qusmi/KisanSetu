@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #FAF9F5;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F3F1EA;
+  --color-border: #E6E4DD;
+  --color-ink: #191918;
+  --color-muted: #6B6960;
+  --color-accent: #C96442;
+  --color-accent-hover: #B55433;
+  --color-verified: #2D6A4F;
+  --color-verified-soft: #EBF3EE;
+
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-devanagari: "Noto Sans Devanagari", sans-serif;
+}
+
+@layer base {
+  html {
+    width: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body,
+  #root {
+    width: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+  }
+}
+
+@keyframes fadeOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-only {
+  animation: fadeOnly 0.18s ease-out forwards;
+}
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
