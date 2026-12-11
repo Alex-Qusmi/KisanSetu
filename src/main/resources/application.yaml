@@ -28,3 +28,9 @@ cors:
 jwt:
   secret: ${JWT_SECRET}
   expiration: 3600000
+
+sms:
+  fast2sms:
+    enabled: ${FAST2SMS_ENABLED:false}
+    api-key: ${FAST2SMS_API_KEY:}
+    base-url: https://www.fast2sms.com/dev/bulkV2

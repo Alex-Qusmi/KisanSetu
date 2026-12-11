@@ -42,5 +42,6 @@ public class Notification {
     private Integer retryCount = 0;
     @Column(columnDefinition = "TEXT")
     private String lastError;
+    private String providerRequestId;
     private LocalDateTime updatedAt;
 }

@@ -5,6 +5,7 @@ import com.KisanSetu.KisanSetu.farmer.repository.FarmerRepository;
 import com.KisanSetu.KisanSetu.information.entity.Information;
 import com.KisanSetu.KisanSetu.information.repository.InformationRepository;
 import com.KisanSetu.KisanSetu.notification.dto.NotificationResponse;
+import com.KisanSetu.KisanSetu.notification.dto.SmsDispatchResult;
 import com.KisanSetu.KisanSetu.notification.entity.Notification;
 import com.KisanSetu.KisanSetu.notification.repository.NotificationRepository;
 import org.springframework.http.HttpStatus;
@@ -95,14 +96,17 @@ public class NotificationService {
                     HttpStatus.BAD_REQUEST, "No farmers found in village #" + villageId);
         }
 
-        List<Notification> notifications = new ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+        List<Notification> allProcessed = new ArrayList<>();
+        List<Notification> readyToSend = new ArrayList<>();
+        List<String> validPhones = new ArrayList<>();
+
         for (Farmer farmer : farmers) {
-            boolean alreadySent =
-                    repository.existsByFarmer_IdAndInformation_IdAndDeliveryStatus(
-                            farmer.getId(),
-                            informationId,
-                            "SENT"
-                    );
+            boolean alreadySent = repository.existsByFarmer_IdAndInformation_IdAndDeliveryStatus(
+                    farmer.getId(),
+                    informationId,
+                    "SENT"
+            );
             if (alreadySent) {
                 continue;
             }
@@ -121,30 +125,38 @@ public class NotificationService {
             int currentRetries = notification.getRetryCount() == null ? 0 : notification.getRetryCount();
             notification.setRetryCount(currentRetries + 1);
 
-            LocalDateTime now = LocalDateTime.now();
             notification.setLastAttemptAt(now);
             notification.setUpdatedAt(now);
             notification.setLastError(null);
             notification.setSentAt(null);
 
-            try {
-                boolean sent = smsService.sendSms(farmer, information);
-                if (sent) {
-                    notification.setDeliveryStatus("SENT");
-                    notification.setSentAt(now);
-                } else {
-                    notification.setDeliveryStatus("FAILED");
-                    notification.setLastError("SMS sending failed.");
-                }
-            } catch (Exception e) {
+            String cleanPhone = smsService.sanitizePhone(smsService.extractPhone(farmer));
+            if (cleanPhone == null) {
                 notification.setDeliveryStatus("FAILED");
-                notification.setLastError(e.getMessage() != null
-                        ? e.getMessage()
-                        : "Unknown SMS delivery error.");
+                notification.setLastError("Invalid or missing 10-digit Indian mobile number.");
+                allProcessed.add(notification);
+            } else {
+                validPhones.add(cleanPhone);
+                readyToSend.add(notification);
+                allProcessed.add(notification);
             }
-            notifications.add(notification);
         }
-        return repository.saveAll(notifications);
+
+        if (!readyToSend.isEmpty()) {
+            SmsDispatchResult result = smsService.sendBulkSms(validPhones, information);
+            for (Notification notification : readyToSend) {
+                notification.setDeliveryStatus(result.deliveryStatus());
+                notification.setProviderRequestId(result.providerRequestId());
+                if (result.success() && "SENT".equals(result.deliveryStatus())) {
+                    notification.setSentAt(now);
+                    notification.setLastError(null);
+                } else {
+                    notification.setLastError(result.message());
+                }
+            }
+        }
+
+        return repository.saveAll(allProcessed);
     }
 
     public List<NotificationResponse> getMyNotifications(String phone) {
