@@ -18,8 +18,36 @@ import {
 import Navbar from "../components/Navbar";
 import ProgramFormModal from "../components/ProgramFormModal";
 import api from "../api/axiosInstance";
+import { useLanguage } from "../context/LanguageContext";
+
+function translateCategory(type, t) {
+  switch ((type || "SCHEME").toUpperCase()) {
+    case "SCHEME":
+      return t.badgeScheme;
+    case "TOOL":
+      return t.badgeTool;
+    case "TRAINING":
+      return t.badgeTraining;
+    case "COLLABORATION":
+      return t.badgeCollaboration;
+    default:
+      return type || t.badgeProgram;
+  }
+}
+
+function translateStatus(status, t) {
+  switch ((status || "DRAFT").toUpperCase()) {
+    case "PUBLISHED":
+      return t.statusPublished;
+    case "VERIFIED":
+      return t.statusVerified;
+    default:
+      return t.statusDraft;
+  }
+}
 
 export default function AdminPage() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState("programs");
 
   const [programs, setPrograms] = useState([]);
@@ -46,58 +74,69 @@ export default function AdminPage() {
   const [programModalOpen, setProgramModalOpen] = useState(false);
   const [editingProgram, setEditingProgram] = useState(null);
 
-  const loadAdminData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError("");
+  const loadAdminData = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError("");
 
-    const [infoRes, villageRes, fbRes] = await Promise.allSettled([
-      api.get("/api/information"),
-      api.get("/api/villages"),
-      api.get("/api/feedback"),
-    ]);
+      const [infoRes, villageRes, fbRes] = await Promise.allSettled([
+        api.get("/api/information"),
+        api.get("/api/villages"),
+        api.get("/api/feedback"),
+      ]);
 
-    const failed = [];
+      const failed = [];
 
-    if (infoRes.status === "fulfilled" && Array.isArray(infoRes.value?.data)) {
-      setPrograms(infoRes.value.data);
-    } else {
-      failed.push("programs");
-    }
+      if (infoRes.status === "fulfilled" && Array.isArray(infoRes.value?.data)) {
+        setPrograms(infoRes.value.data);
+      } else {
+        failed.push(t.programsLabel);
+      }
 
-    if (
-      villageRes.status === "fulfilled" &&
-      Array.isArray(villageRes.value?.data)
-    ) {
-      setVillages(villageRes.value.data);
-      setSelectedVillageId((prev) => {
-        if (
-          prev &&
-          villageRes.value.data.some((v) => String(v.id) === String(prev))
-        ) {
-          return prev;
-        }
-        return villageRes.value.data[0]?.id
-          ? String(villageRes.value.data[0].id)
-          : "";
-      });
-    } else {
-      failed.push("villages");
-    }
+      if (
+        villageRes.status === "fulfilled" &&
+        Array.isArray(villageRes.value?.data)
+      ) {
+        setVillages(villageRes.value.data);
+        setSelectedVillageId((prev) => {
+          if (
+            prev &&
+            villageRes.value.data.some((v) => String(v.id) === String(prev))
+          ) {
+            return prev;
+          }
+          return villageRes.value.data[0]?.id
+            ? String(villageRes.value.data[0].id)
+            : "";
+        });
+      } else {
+        failed.push(t.kpiVillages);
+      }
 
-    if (fbRes.status === "fulfilled" && Array.isArray(fbRes.value?.data)) {
-      setFeedbackList(fbRes.value.data);
-    } else {
-      failed.push("feedback");
-    }
+      if (fbRes.status === "fulfilled" && Array.isArray(fbRes.value?.data)) {
+        setFeedbackList(fbRes.value.data);
+      } else {
+        failed.push(t.tabAdminFeedback);
+      }
 
-    if (failed.length > 0) {
-      setError(`Could not load ${failed.join(", ")}. Check backend server logs.`);
-    }
+      if (failed.length > 0) {
+        setError(
+          `${t.errLoadAdminPrefix} ${failed.join(", ")}. ${t.errLoadAdminSuffix}`
+        );
+      }
 
-    setLoading(false);
-    setRefreshing(false);
-  }, []);
+      setLoading(false);
+      setRefreshing(false);
+    },
+    [
+      t.programsLabel,
+      t.kpiVillages,
+      t.tabAdminFeedback,
+      t.errLoadAdminPrefix,
+      t.errLoadAdminSuffix,
+    ]
+  );
 
   useEffect(() => {
     loadAdminData(false);
@@ -156,22 +195,22 @@ export default function AdminPage() {
   const tabs = [
     {
       key: "programs",
-      label: "Programs & Verification",
+      label: t.tabAdminPrograms,
       count: programs.length,
     },
     {
       key: "sms",
-      label: "Send Village SMS",
+      label: t.tabAdminSms,
       count: publishedPrograms.length,
     },
     {
       key: "villages",
-      label: "Villages & Farmers",
+      label: t.tabAdminVillages,
       count: villages.length,
     },
     {
       key: "feedback",
-      label: "Feedback",
+      label: t.tabAdminFeedback,
       count: feedbackList.length,
     },
   ];
@@ -181,31 +220,25 @@ export default function AdminPage() {
     setError("");
     try {
       await api.put(`/api/information/${id}/${action}`);
-      setStatusBanner(
-        action === "verify"
-          ? "Program marked as verified."
-          : "Program is now published and visible to farmers."
-      );
+      setStatusBanner(action === "verify" ? t.msgVerified : t.msgPublished);
       await loadAdminData(true);
     } catch (err) {
-      setError(
-        err.response?.data?.message || `Could not ${action} program #${id}.`
-      );
+      setError(err.response?.data?.message || t.errActionProgram);
     } finally {
       setBusyId(null);
     }
   };
 
   const handleDeleteProgram = async (id) => {
-    if (!window.confirm("Delete this program permanently?")) return;
+    if (!window.confirm(t.confirmDeleteProgram)) return;
     setBusyId(`del-prog-${id}`);
     setError("");
     try {
       await api.delete(`/api/information/${id}`);
-      setStatusBanner("Program deleted.");
+      setStatusBanner(t.msgProgramDeleted);
       await loadAdminData(true);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not delete program.");
+      setError(err.response?.data?.message || t.errDeleteProgram);
     } finally {
       setBusyId(null);
     }
@@ -221,14 +254,11 @@ export default function AdminPage() {
       const count = Array.isArray(data) ? data.length : null;
       setStatusBanner(
         count !== null
-          ? `SMS broadcast sent for "${program.title}" (${count} farmer notifications logged).`
-          : `SMS broadcast sent for "${program.title}".`
+          ? `${t.msgSmsSentPrefix} "${program.title}" (${count} ${t.msgSmsSentLogged}).`
+          : `${t.msgSmsSentPrefix} "${program.title}".`
       );
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Could not dispatch village SMS. Check backend notification service."
-      );
+      setError(err.response?.data?.message || t.errDispatchSms);
     } finally {
       setBusyId(null);
     }
@@ -256,28 +286,25 @@ export default function AdminPage() {
       if (data?.id) {
         setSelectedVillageId(String(data.id));
       }
-      setStatusBanner("Village added successfully.");
+      setStatusBanner(t.msgVillageAdded);
       await loadAdminData(true);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not add village.");
+      setError(err.response?.data?.message || t.errAddVillage);
     } finally {
       setBusyId(null);
     }
   };
 
   const handleDeleteVillage = async (id) => {
-    if (!window.confirm("Delete this village?")) return;
+    if (!window.confirm(t.confirmDeleteVillage)) return;
     setBusyId(`del-vil-${id}`);
     setError("");
     try {
       await api.delete(`/api/villages/${id}`);
-      setStatusBanner("Village deleted.");
+      setStatusBanner(t.msgVillageDeleted);
       await loadAdminData(true);
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Cannot delete village (it may still have linked farmers or programs)."
-      );
+      setError(err.response?.data?.message || t.errDeleteVillage);
     } finally {
       setBusyId(null);
     }
@@ -289,13 +316,16 @@ export default function AdminPage() {
     try {
       await api.delete(`/api/feedback/${id}`);
       setFeedbackList((prev) => prev.filter((f) => f.id !== id));
-      setStatusBanner("Feedback report resolved and removed.");
+      setStatusBanner(t.msgFeedbackResolved);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not delete feedback.");
+      setError(err.response?.data?.message || t.errDeleteFeedback);
     } finally {
       setBusyId(null);
     }
   };
+
+  const inputClass =
+    "min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 text-base text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10 sm:text-sm";
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-canvas pt-16 text-ink">
@@ -304,66 +334,63 @@ export default function AdminPage() {
       <main className="animate-fade-only flex w-full flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8 lg:px-10 2xl:px-14 2xl:py-10">
         {/* Editorial Admin Header */}
         <section className="rounded-2xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(20,20,19,0.03),0_8px_24px_rgba(20,20,19,0.03)] sm:p-7">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h1 className="font-serif text-3xl font-normal tracking-tight text-ink sm:text-[38px] sm:leading-tight">
-                Verification & Village Dispatch
+              <h1 className="font-serif text-2xl font-normal tracking-tight text-ink sm:text-[38px] sm:leading-tight">
+                {t.adminTitle}
               </h1>
-              <p className="mt-2 text-sm text-muted">
-                Review schemes, publish village programs, and broadcast SMS
-                alerts to registered farmers.
-              </p>
+              <p className="mt-2 text-sm text-muted">{t.adminSubtitle}</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4 lg:shrink-0">
-              <div className="flex items-center divide-x divide-border rounded-xl border border-border bg-canvas py-2.5">
-                <div className="px-4 text-center">
-                  <p className="text-lg font-semibold leading-none tabular-nums text-ink">
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 lg:shrink-0">
+              <div className="grid w-full grid-cols-4 divide-x divide-border rounded-xl border border-border bg-canvas py-2.5 sm:w-auto sm:flex sm:items-center">
+                <div className="px-2 text-center sm:px-4">
+                  <p className="text-base font-semibold leading-none tabular-nums text-ink sm:text-lg">
                     {publishedPrograms.length}
                   </p>
-                  <p className="mt-1.5 text-[11px] font-medium text-muted">
-                    Live
+                  <p className="mt-1.5 truncate text-[11px] font-medium text-muted">
+                    {t.kpiLive}
                   </p>
                 </div>
-                <div className="px-4 text-center">
-                  <p className="text-lg font-semibold leading-none tabular-nums text-ink">
+                <div className="px-2 text-center sm:px-4">
+                  <p className="text-base font-semibold leading-none tabular-nums text-ink sm:text-lg">
                     {pendingCount}
                   </p>
-                  <p className="mt-1.5 text-[11px] font-medium text-muted">
-                    Pending
+                  <p className="mt-1.5 truncate text-[11px] font-medium text-muted">
+                    {t.kpiPending}
                   </p>
                 </div>
-                <div className="px-4 text-center">
-                  <p className="text-lg font-semibold leading-none tabular-nums text-ink">
+                <div className="px-2 text-center sm:px-4">
+                  <p className="text-base font-semibold leading-none tabular-nums text-ink sm:text-lg">
                     {villages.length}
                   </p>
-                  <p className="mt-1.5 text-[11px] font-medium text-muted">
-                    Villages
+                  <p className="mt-1.5 truncate text-[11px] font-medium text-muted">
+                    {t.kpiVillages}
                   </p>
                 </div>
-                <div className="px-4 text-center">
-                  <p className="text-lg font-semibold leading-none tabular-nums text-ink">
+                <div className="px-2 text-center sm:px-4">
+                  <p className="text-base font-semibold leading-none tabular-nums text-ink sm:text-lg">
                     {feedbackList.length}
                   </p>
-                  <p className="mt-1.5 text-[11px] font-medium text-muted">
-                    Reports
+                  <p className="mt-1.5 truncate text-[11px] font-medium text-muted">
+                    {t.kpiReports}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:items-center">
                 <button
                   type="button"
                   onClick={() => loadAdminData(true)}
                   disabled={refreshing}
-                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink/40 hover:bg-canvas disabled:opacity-60"
+                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3.5 text-sm font-medium text-ink transition-colors hover:border-ink/40 hover:bg-canvas disabled:opacity-60 sm:px-4"
                 >
                   <RefreshCw
-                    className={`h-4 w-4 text-muted ${
+                    className={`h-4 w-4 shrink-0 text-muted ${
                       refreshing ? "animate-spin" : ""
                     }`}
                   />
-                  <span>Refresh</span>
+                  <span className="truncate">{t.refresh}</span>
                 </button>
                 <button
                   type="button"
@@ -371,10 +398,10 @@ export default function AdminPage() {
                     setEditingProgram(null);
                     setProgramModalOpen(true);
                   }}
-                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl bg-accent px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-accent-hover"
+                  className="inline-flex min-h-[44px] cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl bg-accent px-3.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-accent-hover sm:px-5"
                 >
-                  <Plus className="h-4 w-4" />
-                  <span>Add Program</span>
+                  <Plus className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t.addProgram}</span>
                 </button>
               </div>
             </div>
@@ -393,9 +420,9 @@ export default function AdminPage() {
             </div>
             <button
               type="button"
-              aria-label="Dismiss status message"
+              aria-label={t.dismissStatus}
               onClick={() => setStatusBanner("")}
-              className="cursor-pointer rounded-md p-1 text-verified/80 transition-colors hover:bg-verified/10 hover:text-verified"
+              className="shrink-0 cursor-pointer rounded-md p-1 text-verified/80 transition-colors hover:bg-verified/10 hover:text-verified"
             >
               <X className="h-4 w-4" />
             </button>
@@ -413,17 +440,17 @@ export default function AdminPage() {
             </div>
             <button
               type="button"
-              aria-label="Dismiss error"
+              aria-label={t.dismissError}
               onClick={() => setError("")}
-              className="cursor-pointer rounded-md p-1 text-red-700/80 transition-colors hover:bg-red-100 hover:text-red-900"
+              className="shrink-0 cursor-pointer rounded-md p-1 text-red-700/80 transition-colors hover:bg-red-100 hover:text-red-900"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Workspace Navigation Tabs */}
-        <div className="mt-6 flex flex-wrap gap-2 border-b border-border/80 pb-4">
+        {/* Workspace Navigation Tabs (Horizontally scrollable on mobile, wrapped on desktop) */}
+        <div className="mt-6 -mx-4 flex gap-2 overflow-x-auto border-b border-border/80 px-4 pb-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {tabs.map((tab) => {
             const active = activeTab === tab.key;
             return (
@@ -431,7 +458,7 @@ export default function AdminPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex min-h-[40px] cursor-pointer touch-manipulation items-center gap-2 rounded-xl border px-4 text-xs font-medium transition-all focus:outline-none sm:text-sm ${
+                className={`inline-flex min-h-[40px] shrink-0 cursor-pointer touch-manipulation items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-xs font-medium transition-all focus:outline-none sm:text-sm ${
                   active
                     ? "border-ink bg-ink text-white shadow-xs"
                     : "border-border bg-surface text-muted hover:border-ink/40 hover:text-ink"
@@ -440,9 +467,7 @@ export default function AdminPage() {
                 <span>{tab.label}</span>
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
-                    active
-                      ? "bg-white/15 text-white"
-                      : "bg-canvas text-muted"
+                    active ? "bg-white/15 text-white" : "bg-canvas text-muted"
                   }`}
                 >
                   {tab.count}
@@ -458,27 +483,26 @@ export default function AdminPage() {
             <div className="h-64 animate-pulse rounded-2xl border border-border bg-subtle" />
           ) : activeTab === "programs" ? (
             /* TAB 1: Programs & Verification */
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(20,20,19,0.02)]">
+            <div className="w-full overflow-x-auto rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(20,20,19,0.02)]">
               {programs.length === 0 ? (
                 <div className="px-6 py-16 text-center">
                   <p className="font-serif text-lg font-normal text-ink">
-                    No programs created yet
+                    {t.emptyAdminProgramsTitle}
                   </p>
                   <p className="mt-1 text-sm text-muted">
-                    Click <strong>Add Program</strong> to create your first
-                    scheme, tool, or training notice.
+                    {t.emptyAdminProgramsDesc}
                   </p>
                 </div>
               ) : (
-                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[720px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-border bg-canvas text-xs uppercase tracking-wider text-muted">
-                      <th className="px-5 py-3.5 font-medium">Program</th>
-                      <th className="px-5 py-3.5 font-medium">Village</th>
-                      <th className="px-5 py-3.5 font-medium">Category</th>
-                      <th className="px-5 py-3.5 font-medium">Status</th>
+                      <th className="px-5 py-3.5 font-medium">{t.colProgram}</th>
+                      <th className="px-5 py-3.5 font-medium">{t.colVillage}</th>
+                      <th className="px-5 py-3.5 font-medium">{t.colCategory}</th>
+                      <th className="px-5 py-3.5 font-medium">{t.colStatus}</th>
                       <th className="px-5 py-3.5 text-right font-medium">
-                        Actions
+                        {t.colActions}
                       </th>
                     </tr>
                   </thead>
@@ -501,7 +525,7 @@ export default function AdminPage() {
                           </td>
                           <td className="px-5 py-4">
                             <span className="rounded-md border border-border bg-canvas px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-muted">
-                              {item.type || "SCHEME"}
+                              {translateCategory(item.type, t)}
                             </span>
                           </td>
                           <td className="px-5 py-4">
@@ -517,7 +541,7 @@ export default function AdminPage() {
                               {status === "PUBLISHED" && (
                                 <CheckCircle2 className="h-3 w-3" />
                               )}
-                              {status}
+                              {translateStatus(status, t)}
                             </span>
                           </td>
                           <td className="px-5 py-4">
@@ -531,7 +555,7 @@ export default function AdminPage() {
                                   }
                                   className="min-h-[36px] cursor-pointer rounded-xl border border-ink bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:bg-ink hover:text-white disabled:opacity-50"
                                 >
-                                  Verify
+                                  {t.btnVerify}
                                 </button>
                               )}
                               {status === "VERIFIED" && (
@@ -543,13 +567,13 @@ export default function AdminPage() {
                                   }
                                   className="min-h-[36px] cursor-pointer rounded-xl bg-verified px-3.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                                 >
-                                  Publish
+                                  {t.btnPublish}
                                 </button>
                               )}
                               <button
                                 type="button"
-                                title="Edit program"
-                                aria-label="Edit program"
+                                title={t.editProgram}
+                                aria-label={t.editProgram}
                                 onClick={() => {
                                   setEditingProgram(item);
                                   setProgramModalOpen(true);
@@ -560,8 +584,8 @@ export default function AdminPage() {
                               </button>
                               <button
                                 type="button"
-                                title="Delete program"
-                                aria-label="Delete program"
+                                title={t.deleteProgram}
+                                aria-label={t.deleteProgram}
                                 disabled={busyId === `del-prog-${item.id}`}
                                 onClick={() => handleDeleteProgram(item.id)}
                                 className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
@@ -582,11 +606,10 @@ export default function AdminPage() {
             publishedPrograms.length === 0 ? (
               <div className="rounded-2xl border border-border bg-surface px-6 py-16 text-center">
                 <p className="font-serif text-lg font-normal text-ink">
-                  No published programs ready for SMS
+                  {t.emptyAdminSmsTitle}
                 </p>
                 <p className="mt-1 text-sm text-muted">
-                  Verify and publish a program first to broadcast village SMS
-                  alerts.
+                  {t.emptyAdminSmsDesc}
                 </p>
               </div>
             ) : (
@@ -599,11 +622,11 @@ export default function AdminPage() {
                     <div>
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="rounded-md border border-border bg-canvas px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-muted">
-                          {item.type || "SCHEME"}
+                          {translateCategory(item.type, t)}
                         </span>
                         <span className="inline-flex items-center gap-1 font-medium text-verified">
                           <MapPin className="h-3.5 w-3.5" />
-                          {item.village?.name || "Village"}
+                          {item.village?.name || t.villageFallback}
                         </span>
                       </div>
                       <h2 className="mt-3.5 text-base font-semibold leading-snug text-ink">
@@ -620,11 +643,11 @@ export default function AdminPage() {
                       onClick={() => handleSendSms(item)}
                       className="mt-6 inline-flex min-h-[44px] w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-accent-hover disabled:opacity-60"
                     >
-                      <Send className="h-4 w-4" />
-                      <span>
+                      <Send className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
                         {busyId === `sms-${item.id}`
-                          ? "Sending SMS..."
-                          : `Send SMS to ${item.village?.name || "Village"}`}
+                          ? t.sendingSms
+                          : `${t.sendSmsTo} ${item.village?.name || t.villageFallback}`}
                       </span>
                     </button>
                   </article>
@@ -634,18 +657,17 @@ export default function AdminPage() {
           ) : activeTab === "villages" ? (
             /* TAB 3: Villages & Farmers */
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              {/* Add Village Form with Explicit Labels */}
+              {/* Add Village Form */}
               <form
                 onSubmit={handleAddVillage}
                 noValidate
-                className="self-start rounded-2xl border border-border bg-surface p-6 shadow-[0_1px_2px_rgba(20,20,19,0.02)]"
+                className="self-start rounded-2xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(20,20,19,0.02)] sm:p-6"
               >
                 <h2 className="font-serif text-2xl font-normal text-ink">
-                  Add Village
+                  {t.addVillageTitle}
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-muted">
-                  Farmers can choose from these villages when registering for
-                  SMS alerts.
+                  {t.addVillageSubtitle}
                 </p>
 
                 <div className="mt-5 space-y-4">
@@ -654,7 +676,7 @@ export default function AdminPage() {
                       htmlFor="village-name"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      Village name{" "}
+                      {t.villageNameLabel}{" "}
                       <span className="text-muted/70" aria-hidden="true">
                         *
                       </span>
@@ -663,7 +685,7 @@ export default function AdminPage() {
                       id="village-name"
                       type="text"
                       required
-                      placeholder="e.g., Mukteshwar"
+                      placeholder={t.villageNamePlaceholder}
                       value={newVillage.name}
                       onChange={(e) =>
                         setNewVillage((prev) => ({
@@ -671,7 +693,7 @@ export default function AdminPage() {
                           name: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={inputClass}
                     />
                   </div>
 
@@ -680,7 +702,7 @@ export default function AdminPage() {
                       htmlFor="village-district"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      District{" "}
+                      {t.districtLabel}{" "}
                       <span className="text-muted/70" aria-hidden="true">
                         *
                       </span>
@@ -689,7 +711,7 @@ export default function AdminPage() {
                       id="village-district"
                       type="text"
                       required
-                      placeholder="e.g., Nainital"
+                      placeholder={t.districtPlaceholder}
                       value={newVillage.district}
                       onChange={(e) =>
                         setNewVillage((prev) => ({
@@ -697,17 +719,17 @@ export default function AdminPage() {
                           district: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={inputClass}
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label
                         htmlFor="village-state"
                         className="mb-1.5 block text-xs font-medium text-ink"
                       >
-                        State{" "}
+                        {t.stateLabel}{" "}
                         <span className="text-muted/70" aria-hidden="true">
                           *
                         </span>
@@ -724,7 +746,7 @@ export default function AdminPage() {
                             state: e.target.value,
                           }))
                         }
-                        className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                        className={inputClass}
                       />
                     </div>
 
@@ -734,7 +756,7 @@ export default function AdminPage() {
                           htmlFor="village-pincode"
                           className="block text-xs font-medium text-ink"
                         >
-                          Pincode{" "}
+                          {t.pincodeLabel}{" "}
                           <span className="text-muted/70" aria-hidden="true">
                             *
                           </span>
@@ -759,7 +781,7 @@ export default function AdminPage() {
                               .slice(0, 6),
                           }))
                         }
-                        className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 text-sm tabular-nums text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                        className={`${inputClass} tabular-nums`}
                       />
                     </div>
                   </div>
@@ -769,20 +791,20 @@ export default function AdminPage() {
                     disabled={!isVillageFormValid || busyId === "add-village"}
                     className="mt-1 min-h-[44px] w-full cursor-pointer rounded-xl bg-ink text-sm font-medium text-white shadow-xs transition-all hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-ink/20 disabled:text-ink/45 disabled:shadow-none"
                   >
-                    {busyId === "add-village" ? "Adding..." : "Add Village"}
+                    {busyId === "add-village" ? t.addingBtn : t.addVillageBtn}
                   </button>
                 </div>
               </form>
 
               {/* Villages Directory + Farmers Inspector */}
               <div className="space-y-5 lg:col-span-2">
-                <div className="rounded-2xl border border-border bg-surface p-6 shadow-[0_1px_2px_rgba(20,20,19,0.02)]">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="rounded-2xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(20,20,19,0.02)] sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-semibold text-ink">
-                      Registered Villages ({villages.length})
+                      {t.registeredVillages} ({villages.length})
                     </h2>
                     <span className="text-xs text-muted">
-                      Select a village to view registered farmers
+                      {t.selectVillageHint}
                     </span>
                   </div>
 
@@ -826,8 +848,8 @@ export default function AdminPage() {
                           </button>
                           <button
                             type="button"
-                            title={`Delete ${v.name}`}
-                            aria-label={`Delete ${v.name}`}
+                            title={`${t.deleteProgram}: ${v.name}`}
+                            aria-label={`${t.deleteProgram}: ${v.name}`}
                             onClick={() => handleDeleteVillage(v.id)}
                             className="cursor-pointer rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
                           >
@@ -839,14 +861,14 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-surface p-6 shadow-[0_1px_2px_rgba(20,20,19,0.02)]">
+                <div className="rounded-2xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(20,20,19,0.02)] sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-4">
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-muted" />
                       <h3 className="text-base font-semibold text-ink">
                         {selectedVillage
-                          ? `Farmers in ${selectedVillage.name}`
-                          : "Farmers in Selected Village"}{" "}
+                          ? `${t.farmersIn} ${selectedVillage.name}`
+                          : t.farmersInSelected}{" "}
                         ({villageFarmers.length})
                       </h3>
                     </div>
@@ -864,10 +886,12 @@ export default function AdminPage() {
                   </div>
 
                   {farmersLoading ? (
-                    <p className="mt-4 text-sm text-muted">Loading farmers...</p>
+                    <p className="mt-4 text-sm text-muted">
+                      {t.loadingFarmers}
+                    </p>
                   ) : villageFarmers.length === 0 ? (
                     <p className="mt-4 text-sm text-muted">
-                      No farmers registered in this village yet.
+                      {t.noFarmersInVillage}
                     </p>
                   ) : (
                     <div className="mt-2 divide-y divide-border">
@@ -911,11 +935,10 @@ export default function AdminPage() {
                   <MessageSquareWarning className="h-5 w-5" />
                 </div>
                 <p className="mt-3.5 font-serif text-lg font-normal text-ink">
-                  No farmer feedback reports yet
+                  {t.emptyFeedbackTitle}
                 </p>
                 <p className="mt-1 text-sm text-muted">
-                  Fee complaints or program reports submitted by farmers will
-                  appear here for review.
+                  {t.emptyFeedbackDesc}
                 </p>
               </div>
             ) : (
@@ -929,33 +952,33 @@ export default function AdminPage() {
                       <div className="flex items-start justify-between gap-3">
                         <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink">
                           <Flag className="h-3 w-3 text-accent" />
-                          {fb.response || "Farmer Report"}
+                          {fb.response || t.farmerReport}
                         </span>
                         <button
                           type="button"
                           disabled={busyId === `del-fb-${fb.id}`}
                           onClick={() => handleDeleteFeedback(fb.id)}
-                          className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-medium text-muted transition-colors hover:border-verified hover:bg-verified-soft hover:text-verified"
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-medium text-muted transition-colors hover:border-verified hover:bg-verified-soft hover:text-verified"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Resolve</span>
+                          <span>{t.btnResolve}</span>
                         </button>
                       </div>
 
                       <p className="mt-3 text-sm leading-relaxed text-ink">
-                        {fb.comment || "No additional comment provided."}
+                        {fb.comment || t.noCommentProvided}
                       </p>
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-xs text-muted">
                       <span>
-                        Farmer:{" "}
+                        {t.farmerLabel}:{" "}
                         <strong className="font-medium text-ink">
                           {fb.farmer?.name || `ID #${fb.farmer?.id || "—"}`}
                         </strong>
                       </span>
                       <span>
-                        Program:{" "}
+                        {t.programLabel}:{" "}
                         <strong className="font-medium text-ink">
                           {fb.information?.title ||
                             `ID #${fb.information?.id || "—"}`}

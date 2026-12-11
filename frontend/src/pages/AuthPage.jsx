@@ -17,22 +17,23 @@ import {
   isTokenExpired,
   saveSession,
 } from "../utils/authStorage";
+import { useLanguage } from "../context/LanguageContext";
 
 const LANGUAGES = ["Hindi", "English", "Garhwali", "Kumaoni"];
 
-function extractErrorMessage(err, fallback) {
+function extractErrorMessage(err, fallback, t) {
   const data = err.response?.data;
   if (typeof data?.message === "string" && data.message.trim()) {
     return data.message;
   }
   if (err.response?.status === 401) {
-    return "Invalid phone/email or password.";
+    return t.errInvalidCredentials;
   }
   if (err.response?.status === 409) {
-    return "This phone number or email is already registered.";
+    return t.errAlreadyRegistered;
   }
   if (err.response?.status === 400) {
-    return "Please check your details (10-digit phone and 8+ character password).";
+    return t.errBadRequest;
   }
   return fallback;
 }
@@ -42,6 +43,7 @@ export default function AuthPage({ mode = "login" }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const { t } = useLanguage();
 
   const [villages, setVillages] = useState([]);
   const [villagesLoading, setVillagesLoading] = useState(false);
@@ -72,7 +74,6 @@ export default function AuthPage({ mode = "login" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(null);
 
-  // Live validation criteria
   const isLoginValid =
     loginForm.identifier.trim().length > 0 && loginForm.password.length > 0;
 
@@ -107,10 +108,22 @@ export default function AuthPage({ mode = "login" }) {
     });
 
     if (!isRegister) {
-      if (location.state?.message) {
+      if (location.state?.registered) {
         setNotice({
           variant: "success",
-          title: location.state.title || "Account created",
+          title: t.accountCreatedTitle,
+          description: t.accountCreatedMessage,
+        });
+        if (location.state.phone) {
+          setLoginForm((prev) => ({
+            ...prev,
+            identifier: location.state.phone,
+          }));
+        }
+      } else if (location.state?.message) {
+        setNotice({
+          variant: "success",
+          title: location.state.title || t.accountCreatedTitle,
           description: location.state.message,
         });
         if (location.state.phone) {
@@ -122,8 +135,8 @@ export default function AuthPage({ mode = "login" }) {
       } else if (searchParams.get("expired") === "1") {
         setNotice({
           variant: "warning",
-          title: "Session expired",
-          description: "Please sign in again to continue.",
+          title: t.sessionExpiredTitle,
+          description: t.sessionExpiredDesc,
         });
       } else {
         setNotice(null);
@@ -131,7 +144,7 @@ export default function AuthPage({ mode = "login" }) {
     } else {
       setNotice(null);
     }
-  }, [isRegister, location.state, searchParams]);
+  }, [isRegister, location.state, searchParams, t]);
 
   useEffect(() => {
     if (!isRegister) return;
@@ -147,9 +160,7 @@ export default function AuthPage({ mode = "login" }) {
       })
       .catch(() => {
         if (active) {
-          setError(
-            "Could not load villages. Make sure the backend server is running."
-          );
+          setError(t.errLoadVillages);
         }
       })
       .finally(() => {
@@ -159,7 +170,7 @@ export default function AuthPage({ mode = "login" }) {
     return () => {
       active = false;
     };
-  }, [isRegister]);
+  }, [isRegister, t.errLoadVillages]);
 
   const markTouched = (field) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -180,19 +191,19 @@ export default function AuthPage({ mode = "login" }) {
       });
 
       if (!data?.token || !data?.role) {
-        setError("Unexpected response from server. Please try again.");
+        setError(t.errUnexpectedServer);
         return;
       }
 
       if (data.role === "FARMER" && !data.villageId) {
-        setError("Your farmer account is missing a linked village. Contact admin.");
+        setError(t.errMissingVillage);
         return;
       }
 
       saveSession({ token: data.token, user: data });
       navigate(data.role === "ADMIN" ? "/admin" : "/farmer", { replace: true });
     } catch (err) {
-      setError(extractErrorMessage(err, "Unable to sign in. Please try again."));
+      setError(extractErrorMessage(err, t.errUnableToSignIn, t));
     } finally {
       setLoading(false);
     }
@@ -226,30 +237,29 @@ export default function AuthPage({ mode = "login" }) {
       navigate("/login", {
         replace: true,
         state: {
-          title: "Account created",
-          message:
-            "Your mobile number is registered for village SMS alerts. Enter your password to sign in.",
+          registered: true,
           phone: cleanPhone,
         },
       });
     } catch (err) {
-      setError(
-        extractErrorMessage(err, "Registration failed. Please check your details.")
-      );
+      setError(extractErrorMessage(err, t.errRegistrationFailed, t));
     } finally {
       setLoading(false);
     }
   };
+
+  const inputClass =
+    "min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-base text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10 sm:text-sm";
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-canvas pt-16 text-ink">
       <Navbar />
 
       <main className="flex w-full flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
-        {/* Clean, Larger Brand Mark Above Card */}
-        <Link
-          to="/"
-          className="mb-7 inline-flex items-center gap-3 text-ink transition-opacity hover:opacity-85"
+        {/* Static Non-Redirecting Brand Mark Above Card */}
+        <div
+          aria-label="KisanSetu"
+          className="mb-7 inline-flex select-none items-center gap-3 text-ink"
         >
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink font-serif text-xl font-normal text-white shadow-xs">
             K
@@ -257,7 +267,7 @@ export default function AuthPage({ mode = "login" }) {
           <span className="text-2xl font-semibold tracking-tight text-ink">
             KisanSetu
           </span>
-        </Link>
+        </div>
 
         <div
           className={`w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(20,20,19,0.03),0_10px_30px_rgba(20,20,19,0.04)] ${
@@ -267,12 +277,10 @@ export default function AuthPage({ mode = "login" }) {
           <div className="p-6 sm:p-9">
             <div className="text-center">
               <h1 className="font-serif text-[27px] font-normal leading-tight tracking-tight text-ink sm:text-[31px]">
-                {isRegister ? "Create your account" : "Sign in to KisanSetu"}
+                {isRegister ? t.authCreateTitle : t.authSignInTitle}
               </h1>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">
-                {isRegister
-                  ? "Register your mobile number once to receive verified village schemes and SMS alerts."
-                  : "Access verified schemes, tools, and alerts for your village."}
+                {isRegister ? t.authCreateSubtitle : t.authSignInSubtitle}
               </p>
             </div>
 
@@ -317,7 +325,7 @@ export default function AuthPage({ mode = "login" }) {
 
                 <button
                   type="button"
-                  aria-label="Dismiss notice"
+                  aria-label={t.dismissNotice}
                   onClick={() => setNotice(null)}
                   className="shrink-0 cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-black/5 hover:text-ink"
                 >
@@ -344,7 +352,7 @@ export default function AuthPage({ mode = "login" }) {
                     htmlFor="login-identifier"
                     className="mb-1.5 block text-xs font-medium text-ink"
                   >
-                    Phone number or email{" "}
+                    {t.identifierLabel}{" "}
                     <span className="text-muted/70" aria-hidden="true">
                       *
                     </span>
@@ -354,7 +362,7 @@ export default function AuthPage({ mode = "login" }) {
                     type="text"
                     required
                     autoComplete="username"
-                    placeholder="9876543210 or name@example.com"
+                    placeholder={t.identifierPlaceholder}
                     value={loginForm.identifier}
                     onChange={(e) =>
                       setLoginForm((prev) => ({
@@ -362,7 +370,7 @@ export default function AuthPage({ mode = "login" }) {
                         identifier: e.target.value,
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                    className={inputClass}
                   />
                 </div>
 
@@ -371,7 +379,7 @@ export default function AuthPage({ mode = "login" }) {
                     htmlFor="login-password"
                     className="mb-1.5 block text-xs font-medium text-ink"
                   >
-                    Password{" "}
+                    {t.passwordLabel}{" "}
                     <span className="text-muted/70" aria-hidden="true">
                       *
                     </span>
@@ -382,7 +390,7 @@ export default function AuthPage({ mode = "login" }) {
                       type={showPassword ? "text" : "password"}
                       required
                       autoComplete="current-password"
-                      placeholder="Enter your password"
+                      placeholder={t.passwordPlaceholder}
                       value={loginForm.password}
                       onChange={(e) =>
                         setLoginForm((prev) => ({
@@ -390,11 +398,11 @@ export default function AuthPage({ mode = "login" }) {
                           password: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas py-2.5 pl-3.5 pr-11 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={`${inputClass} pr-11`}
                     />
                     <button
                       type="button"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={showPassword ? t.hidePassword : t.showPassword}
                       onClick={() => setShowPassword((prev) => !prev)}
                       className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-2 text-muted transition-colors hover:bg-black/5 hover:text-ink focus:outline-none"
                     >
@@ -412,7 +420,7 @@ export default function AuthPage({ mode = "login" }) {
                   disabled={!isLoginValid || loading}
                   className="mt-2 min-h-[46px] w-full cursor-pointer touch-manipulation rounded-xl bg-ink py-2.5 text-sm font-medium text-white shadow-xs transition-all hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-ink/20 disabled:text-ink/45 disabled:shadow-none"
                 >
-                  {loading ? "Signing in..." : "Sign in"}
+                  {loading ? t.signingInBtn : t.signInBtn}
                 </button>
               </form>
             ) : (
@@ -423,7 +431,7 @@ export default function AuthPage({ mode = "login" }) {
                       htmlFor="reg-name"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      Full name{" "}
+                      {t.fullNameLabel}{" "}
                       <span className="text-muted/70" aria-hidden="true">
                         *
                       </span>
@@ -434,7 +442,7 @@ export default function AuthPage({ mode = "login" }) {
                       required
                       minLength={2}
                       maxLength={100}
-                      placeholder="Ramesh Kumar"
+                      placeholder={t.fullNamePlaceholder}
                       value={registerForm.name}
                       onBlur={() => markTouched("name")}
                       onChange={(e) =>
@@ -443,11 +451,11 @@ export default function AuthPage({ mode = "login" }) {
                           name: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={inputClass}
                     />
                     {touched.name && !isNameValid && (
                       <p className="mt-1 text-[11px] text-amber-800">
-                        Enter your full name (at least 2 characters).
+                        {t.errNameInvalid}
                       </p>
                     )}
                   </div>
@@ -458,7 +466,7 @@ export default function AuthPage({ mode = "login" }) {
                         htmlFor="reg-phone"
                         className="block text-xs font-medium text-ink"
                       >
-                        Mobile number{" "}
+                        {t.mobileLabel}{" "}
                         <span className="text-muted/70" aria-hidden="true">
                           *
                         </span>
@@ -475,6 +483,7 @@ export default function AuthPage({ mode = "login" }) {
                     <input
                       id="reg-phone"
                       type="tel"
+                      inputMode="numeric"
                       required
                       maxLength={10}
                       placeholder="9876543210"
@@ -486,11 +495,11 @@ export default function AuthPage({ mode = "login" }) {
                           phone: e.target.value.replace(/\D/g, "").slice(0, 10),
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={inputClass}
                     />
                     {touched.phone && !isPhoneValid && (
                       <p className="mt-1 text-[11px] text-amber-800">
-                        Enter a valid 10-digit mobile number for SMS alerts.
+                        {t.errPhoneInvalid}
                       </p>
                     )}
                   </div>
@@ -502,7 +511,7 @@ export default function AuthPage({ mode = "login" }) {
                       htmlFor="reg-village"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      Village{" "}
+                      {t.villageLabel}{" "}
                       <span className="text-muted/70" aria-hidden="true">
                         *
                       </span>
@@ -519,14 +528,14 @@ export default function AuthPage({ mode = "login" }) {
                           villageId: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3 py-2.5 text-sm text-ink outline-none transition-all focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10 disabled:opacity-60"
+                      className={`${inputClass} px-3 disabled:opacity-60`}
                     >
                       <option value="">
                         {villagesLoading
-                          ? "Loading villages..."
+                          ? t.loadingVillages
                           : villages.length === 0
-                          ? "No villages available"
-                          : "Select your village"}
+                          ? t.noVillagesAvailable
+                          : t.selectVillage}
                       </option>
                       {villages.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -537,7 +546,7 @@ export default function AuthPage({ mode = "login" }) {
                     </select>
                     {touched.villageId && !isVillageValid && (
                       <p className="mt-1 text-[11px] text-amber-800">
-                        Select your village to receive local alerts.
+                        {t.errVillageInvalid}
                       </p>
                     )}
                   </div>
@@ -547,7 +556,7 @@ export default function AuthPage({ mode = "login" }) {
                       htmlFor="reg-language"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      SMS Language
+                      {t.smsLanguageLabel}
                     </label>
                     <select
                       id="reg-language"
@@ -558,11 +567,11 @@ export default function AuthPage({ mode = "login" }) {
                           language: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3 py-2.5 text-sm text-ink outline-none transition-all focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={`${inputClass} px-3`}
                     >
-                      {LANGUAGES.map((lang) => (
-                        <option key={lang} value={lang}>
-                          {lang}
+                      {LANGUAGES.map((langOption) => (
+                        <option key={langOption} value={langOption}>
+                          {langOption}
                         </option>
                       ))}
                     </select>
@@ -575,7 +584,10 @@ export default function AuthPage({ mode = "login" }) {
                       htmlFor="reg-email"
                       className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      Email <span className="font-normal text-muted">(optional)</span>
+                      {t.emailLabel}{" "}
+                      <span className="font-normal text-muted">
+                        {t.optionalLabel}
+                      </span>
                     </label>
                     <input
                       id="reg-email"
@@ -588,7 +600,7 @@ export default function AuthPage({ mode = "login" }) {
                           email: e.target.value,
                         }))
                       }
-                      className="min-h-[44px] w-full rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                      className={inputClass}
                     />
                   </div>
 
@@ -598,7 +610,7 @@ export default function AuthPage({ mode = "login" }) {
                         htmlFor="reg-password"
                         className="block text-xs font-medium text-ink"
                       >
-                        Password{" "}
+                        {t.passwordLabel}{" "}
                         <span className="text-muted/70" aria-hidden="true">
                           *
                         </span>
@@ -609,7 +621,7 @@ export default function AuthPage({ mode = "login" }) {
                         }`}
                       >
                         {isPasswordValid && <Check className="h-3 w-3" />}
-                        8+ chars
+                        {t.minCharsHint}
                       </span>
                     </div>
                     <div className="relative">
@@ -619,7 +631,7 @@ export default function AuthPage({ mode = "login" }) {
                         required
                         minLength={8}
                         autoComplete="new-password"
-                        placeholder="Create a password"
+                        placeholder={t.createPasswordPlaceholder}
                         value={registerForm.password}
                         onBlur={() => markTouched("password")}
                         onChange={(e) =>
@@ -628,11 +640,11 @@ export default function AuthPage({ mode = "login" }) {
                             password: e.target.value,
                           }))
                         }
-                        className="min-h-[44px] w-full rounded-xl border border-border bg-canvas py-2.5 pl-3.5 pr-11 text-sm text-ink outline-none transition-all placeholder:text-muted/60 focus:border-ink focus:bg-surface focus:ring-2 focus:ring-ink/10"
+                        className={`${inputClass} pr-11`}
                       />
                       <button
                         type="button"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-label={showPassword ? t.hidePassword : t.showPassword}
                         onClick={() => setShowPassword((prev) => !prev)}
                         className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-2 text-muted transition-colors hover:bg-black/5 hover:text-ink focus:outline-none"
                       >
@@ -645,7 +657,7 @@ export default function AuthPage({ mode = "login" }) {
                     </div>
                     {touched.password && !isPasswordValid && (
                       <p className="mt-1 text-[11px] text-amber-800">
-                        Use at least 8 characters ({registerForm.password.length}/8).
+                        {t.errPasswordInvalidPrefix} ({registerForm.password.length}/8).
                       </p>
                     )}
                   </div>
@@ -656,7 +668,7 @@ export default function AuthPage({ mode = "login" }) {
                   disabled={!isRegisterValid || loading}
                   className="mt-2 min-h-[46px] w-full cursor-pointer touch-manipulation rounded-xl bg-ink py-2.5 text-sm font-medium text-white shadow-xs transition-all hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-ink/20 disabled:text-ink/45 disabled:shadow-none"
                 >
-                  {loading ? "Creating account..." : "Create account"}
+                  {loading ? t.creatingAccountBtn : t.createAccountBtn}
                 </button>
               </form>
             )}
@@ -666,22 +678,22 @@ export default function AuthPage({ mode = "login" }) {
           <div className="border-t border-border bg-canvas/60 px-6 py-4 text-center text-sm text-muted">
             {isRegister ? (
               <>
-                Already have an account?{" "}
+                {t.alreadyHaveAccount}{" "}
                 <Link
                   to="/login"
                   className="font-medium text-ink underline-offset-4 hover:underline"
                 >
-                  Sign in
+                  {t.signInBtn}
                 </Link>
               </>
             ) : (
               <>
-                New to KisanSetu?{" "}
+                {t.newToKisanSetu}{" "}
                 <Link
                   to="/register"
                   className="font-medium text-ink underline-offset-4 hover:underline"
                 >
-                  Create an account
+                  {t.createAnAccountLink}
                 </Link>
               </>
             )}
